@@ -12,7 +12,7 @@ export function getStatusTone(status: string): StatusTone {
 
   if (normalized.includes("delivered")) return "delivered";
   if (
-    /(exception|delay|fail|return|held|refus|damage|miss|unable)/.test(
+    /(exception|alert|delay|fail|return|held|refus|damage|miss|unable)/.test(
       normalized,
     )
   ) {

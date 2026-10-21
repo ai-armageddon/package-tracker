@@ -43,6 +43,10 @@ function detectCarrierForLooseInput(tn: string): Carrier | null {
     return "UniUni";
   }
 
+  if (/^YWE[0-9A-Z]{0,27}$/.test(cleaned)) {
+    return "Yanwen";
+  }
+
   if (
     /^1Z[0-9A-Z]{0,16}$/.test(cleaned) ||
     /^T\d{0,10}$/.test(cleaned) ||

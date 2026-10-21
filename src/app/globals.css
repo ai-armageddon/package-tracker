@@ -203,6 +203,16 @@
     color: rgb(253 186 116);
   }
 
+  .carrier-badge-yanwen {
+    border-color: rgb(8 145 178 / 0.8);
+    background: linear-gradient(
+      135deg,
+      rgb(22 78 99 / 0.5),
+      rgb(6 182 212 / 0.12)
+    );
+    color: rgb(103 232 249);
+  }
+
   .carrier-card {
     position: relative;
     overflow: hidden;
@@ -282,6 +292,18 @@
     animation: carrierGradientPan 8s ease-in-out infinite;
   }
 
+  .carrier-card.carrier-card-yanwen {
+    border-left-color: rgb(6 182 212 / 0.65);
+    background-image: linear-gradient(
+      110deg,
+      rgb(14 116 144 / 0.22),
+      rgb(6 182 212 / 0.07),
+      transparent 70%
+    );
+    background-size: 200% 100%;
+    animation: carrierGradientPan 8s ease-in-out infinite;
+  }
+
   .carrier-detected-default {
     border-color: rgb(55 65 81);
     background: rgb(31 41 55);
@@ -316,6 +338,12 @@
     color: rgb(253 186 116 / 0.85);
   }
 
+  .carrier-detected-yanwen {
+    border-color: rgb(8 145 178 / 0.4);
+    background: rgb(22 78 99 / 0.22);
+    color: rgb(103 232 249 / 0.85);
+  }
+
   .carrier-history-border-default {
     border-left-color: rgb(75 85 99);
   }
@@ -334,6 +362,10 @@
 
   .carrier-history-border-uniuni {
     border-left-color: rgb(249 115 22 / 0.36);
+  }
+
+  .carrier-history-border-yanwen {
+    border-left-color: rgb(6 182 212 / 0.34);
   }
 
   .carrier-history-card-default {
@@ -376,6 +408,15 @@
     );
   }
 
+  .carrier-history-card-yanwen {
+    background-image: linear-gradient(
+      to right,
+      rgb(22 78 99 / 0.22),
+      rgb(6 182 212 / 0.06),
+      transparent
+    );
+  }
+
   .carrier-timeline-dot-default {
     border-color: rgb(107 114 128);
     background: rgb(107 114 128);
@@ -401,6 +442,12 @@
     border-color: rgb(194 65 12);
     background: rgb(249 115 22);
     box-shadow: 0 0 16px rgb(249 115 22 / 0.25);
+  }
+
+  .carrier-timeline-dot-yanwen {
+    border-color: rgb(14 116 144);
+    background: rgb(6 182 212);
+    box-shadow: 0 0 16px rgb(6 182 212 / 0.25);
   }
 }
 

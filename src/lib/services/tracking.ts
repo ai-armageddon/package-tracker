@@ -3,6 +3,7 @@ import { isCarrier, type Carrier } from '@/lib/services/carriers';
 import { checkFedExTracking } from '@/lib/services/fedex';
 import { checkUpsTracking } from '@/lib/services/ups';
 import { checkUniUniTracking } from '@/lib/services/uniuni';
+import { checkYanwenTracking } from '@/lib/services/yanwen';
 import { checkTracking, type TrackingResult } from '@/lib/services/usps';
 
 type TrackingItemRef = {
@@ -15,6 +16,7 @@ export function getTrackingScraper(carrier: Carrier) {
   if (carrier === 'FedEx') return checkFedExTracking;
   if (carrier === 'UPS') return checkUpsTracking;
   if (carrier === 'UniUni') return checkUniUniTracking;
+  if (carrier === 'Yanwen') return checkYanwenTracking;
   return checkTracking;
 }
 

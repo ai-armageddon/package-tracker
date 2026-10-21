@@ -116,6 +116,7 @@ function looksLikeTrackingPaste(text: string) {
   const upper = trimmed.toUpperCase();
   return [
     /UUS[0-9A-Z\s-]{8,37}/,
+    /YWE[0-9A-Z\s-]{8,27}/,
     /1Z[0-9A-Z\s-]{16,24}/,
     /DT[\s-]?\d{12}/,
     /T[\s-]?\d{10}/,
@@ -183,6 +184,10 @@ function detectCarrierForInput(tn: string): Carrier | null {
 
   if (/^UUS[0-9A-Z]{0,37}$/.test(cleaned)) {
     return "UniUni";
+  }
+
+  if (/^YWE[0-9A-Z]{0,27}$/.test(cleaned)) {
+    return "Yanwen";
   }
 
   if (

@@ -74,6 +74,17 @@ export const CARRIER_THEMES: Record<Carrier, CarrierTheme> = {
     statusTextClass: "text-orange-300",
     timelineDotClass: "carrier-timeline-dot-uniuni",
   },
+  Yanwen: {
+    label: "Yanwen",
+    formatHint: "YWE + letters/digits",
+    badgeClass: "carrier-badge-yanwen",
+    cardClass: "carrier-card-yanwen",
+    detectedClass: "carrier-detected-yanwen",
+    historyBorderClass: "carrier-history-border-yanwen",
+    historyCardClass: "carrier-history-card-yanwen",
+    statusTextClass: "text-cyan-300",
+    timelineDotClass: "carrier-timeline-dot-yanwen",
+  },
 };
 
 function toCarrier(value: string | null | undefined): Carrier | null {
@@ -93,6 +104,28 @@ function LogoSvg({
   ...props
 }: SVGProps<SVGSVGElement> & { carrier: string | null | undefined }) {
   const knownCarrier = toCarrier(carrier);
+
+  if (knownCarrier === "Yanwen") {
+    return (
+      <svg viewBox="0 0 64 64" role="img" aria-label="Yanwen logo" {...props}>
+        <rect width="64" height="64" rx="12" fill="#055aa1" />
+        <path d="M14 22h15l-4 6H14v-6Z" fill="#ffffff" />
+        <path d="M33 12h6L27 40h-6l12-28Z" fill="#ffffff" />
+        <path d="M45 16h5L39 40h-5l11-24Z" fill="#ffffff" opacity="0.75" />
+        <text
+          x="32"
+          y="56"
+          textAnchor="middle"
+          fill="#ffffff"
+          fontFamily="Arial, Helvetica, sans-serif"
+          fontSize="9"
+          fontWeight="800"
+        >
+          YANWEN
+        </text>
+      </svg>
+    );
+  }
 
   if (knownCarrier === "UniUni") {
     return (

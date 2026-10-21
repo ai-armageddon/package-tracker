@@ -1,4 +1,4 @@
-export const CARRIERS = ["USPS", "FedEx", "UPS", "UniUni"] as const;
+export const CARRIERS = ["USPS", "FedEx", "UPS", "UniUni", "Yanwen"] as const;
 export type Carrier = (typeof CARRIERS)[number];
 
 export function normalizeTrackingNumber(tn: string): string {
@@ -88,11 +88,22 @@ export const CARRIER_CONFIG: Record<Carrier, CarrierConfig> = {
     // selection permissive while auto-detection below stays prefix-based.
     validate: (tn) => /^[0-9A-Z]{8,40}$/.test(normalizeTrackingNumber(tn)),
   },
+  Yanwen: {
+    name: "Yanwen",
+    trackingUrl: (tn) =>
+      `https://www.yanwenexpress.com/tracking.html?label=${encodeURIComponent(tn)}`,
+    homeUrl: "https://www.yanwenexpress.com",
+    favicon: "https://www.yanwenexpress.com/favicon.ico",
+    // Yanwen also issues UPU-style numbers that overlap USPS international
+    // formats, so only the YWE prefix is auto-detected below.
+    validate: (tn) => /^[0-9A-Z]{8,40}$/.test(normalizeTrackingNumber(tn)),
+  },
 };
 
 export function detectCarrier(tn: string): Carrier | null {
   const cleaned = normalizeTrackingNumber(tn);
   if (/^UUS[0-9A-Z]{8,37}$/.test(cleaned)) return "UniUni";
+  if (/^YWE[0-9A-Z]{8,27}$/.test(cleaned)) return "Yanwen";
   if (isDistinctUpsTrackingNumber(cleaned)) return "UPS";
   if (CARRIER_CONFIG.USPS.validate(cleaned)) return "USPS";
   if (CARRIER_CONFIG.FedEx.validate(cleaned)) return "FedEx";
@@ -109,6 +120,9 @@ export function resolveCarrier(
   if (hint === "ups" || hint === "u.p.s.") return "UPS";
   if (hint === "uniuni" || hint === "uni uni" || hint === "uni" || hint === "uus") {
     return "UniUni";
+  }
+  if (hint === "yanwen" || hint === "yanwen express" || hint === "ywe" || hint === "yw") {
+    return "Yanwen";
   }
   return detectCarrier(tn);
 }

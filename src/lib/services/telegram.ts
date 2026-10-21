@@ -83,6 +83,7 @@ function carrierBadge(carrier: string): string {
   if (carrier === 'FedEx') return '🟣';
   if (carrier === 'UPS') return '🟤';
   if (carrier === 'UniUni') return '🟠';
+  if (carrier === 'Yanwen') return '🟢';
   return '🔵';
 }
 
@@ -323,12 +324,12 @@ async function handleList(ctx: Context) {
 
 async function handleAdd(ctx: Context, args: string) {
   // Parse: [/add] [carrier] <tracking> [title]
-  // carrier can be: usps, fedex, ups, uniuni, f, u, fx, uus
+  // carrier can be: usps, fedex, ups, uniuni, yanwen, f, u, fx, uus, ywe
   // If first token is a known carrier keyword, use it; otherwise treat as tracking number
   const parts = args.match(/^(\S+)(?:\s+(\S+)(?:\s+(.+))?)?$/);
   if (!parts) {
     await ctx.reply(
-      'Usage: /add &lt;tracking_number&gt; [title]\nOr: /add usps|fedex|ups|uniuni &lt;tracking_number&gt; [title]\nExample: /add 9400100000000000\nExample: /add fedex 123456789012\nExample: /add ups 1Z9999999999999999\nExample: /add uniuni UUS69U2480191264311',
+      'Usage: /add &lt;tracking_number&gt; [title]\nOr: /add usps|fedex|ups|uniuni|yanwen &lt;tracking_number&gt; [title]\nExample: /add 9400100000000000\nExample: /add fedex 123456789012\nExample: /add ups 1Z9999999999999999\nExample: /add uniuni UUS69U2480191264311\nExample: /add yanwen YWE00001663075732',
       { parse_mode: 'HTML' }
     );
     return;
@@ -345,7 +346,7 @@ async function handleAdd(ctx: Context, args: string) {
   if (explicitCarrier) {
     if (!parts[2]) {
       await ctx.reply(
-        'Usage: /add usps|fedex|ups|uniuni &lt;tracking_number&gt; [title]',
+        'Usage: /add usps|fedex|ups|uniuni|yanwen &lt;tracking_number&gt; [title]',
         { parse_mode: 'HTML' }
       );
       return;
@@ -362,7 +363,7 @@ async function handleAdd(ctx: Context, args: string) {
   if (!carrier) {
     addSessions.set(String(ctx.chat!.id), { step: 'awaiting_carrier', trackingNumber });
     await ctx.reply(
-      `Could not auto-detect carrier for <code>${escapeHtml(trackingNumber)}</code>. Reply with <b>USPS</b>, <b>FedEx</b>, <b>UPS</b>, or <b>UniUni</b>:`,
+      `Could not auto-detect carrier for <code>${escapeHtml(trackingNumber)}</code>. Reply with <b>USPS</b>, <b>FedEx</b>, <b>UPS</b>, <b>UniUni</b>, or <b>Yanwen</b>:`,
       { parse_mode: 'HTML' }
     );
     return;
@@ -370,7 +371,7 @@ async function handleAdd(ctx: Context, args: string) {
 
   if (!CARRIER_CONFIG[carrier].validate(trackingNumber)) {
     await ctx.reply(
-      `Invalid ${carrier} tracking number format.\nUSPS: 20–22 digits or international AA123456789AA\nFedEx: 12+ digits or DT+12 digits\nUPS: 1Z + 16 letters/digits\nUniUni: 8–40 letters/digits (commonly starts with UUS)`,
+      `Invalid ${carrier} tracking number format.\nUSPS: 20–22 digits or international AA123456789AA\nFedEx: 12+ digits or DT+12 digits\nUPS: 1Z + 16 letters/digits\nUniUni: 8–40 letters/digits (commonly starts with UUS)\nYanwen: 8–40 letters/digits (commonly starts with YWE)`,
       { parse_mode: 'HTML' }
     );
     return;
@@ -427,7 +428,7 @@ async function handleAddState(ctx: Context, text: string): Promise<boolean> {
   if (session.step === 'awaiting_carrier') {
     const carrier = resolveCarrier(text.trim(), '');
     if (!carrier) {
-      await ctx.reply('Please reply with <b>USPS</b>, <b>FedEx</b>, <b>UPS</b>, or <b>UniUni</b>.', { parse_mode: 'HTML' });
+      await ctx.reply('Please reply with <b>USPS</b>, <b>FedEx</b>, <b>UPS</b>, <b>UniUni</b>, or <b>Yanwen</b>.', { parse_mode: 'HTML' });
       return true;
     }
     if (!CARRIER_CONFIG[carrier].validate(session.trackingNumber)) {
@@ -787,11 +788,11 @@ export function startBot() {
   bot.start(async (ctx) => {
     await ctx.reply(
       'Welcome to Package Tracking Bot!\n\n' +
-        'Supports USPS, FedEx, UPS, and UniUni.\n\n' +
+        'Supports USPS, FedEx, UPS, UniUni, and Yanwen.\n\n' +
         'Commands:\n' +
         '/list — List all packages (numbered)\n' +
         '/add &lt;tracking&gt; [title] — Add a package (auto-detect carrier)\n' +
-        '/add usps|fedex|ups|uniuni &lt;tracking&gt; [title] — Add with explicit carrier\n' +
+        '/add usps|fedex|ups|uniuni|yanwen &lt;tracking&gt; [title] — Add with explicit carrier\n' +
         '/edit [number or tracking] — Change a package title\n' +
         '/status &lt;number or tracking&gt; — Get detailed status\n' +
         '/remove &lt;number or tracking&gt; — Remove a package (multi: /remove 1,3)\n' +
@@ -809,7 +810,7 @@ export function startBot() {
   bot.command('add', async (ctx) => {
     const args = ctx.message.text.replace(/^\/add\s*/, '').trim();
     if (!args) {
-      await ctx.reply('Usage: /add &lt;tracking_number&gt; [title]\nOr: /add usps|fedex|ups|uniuni &lt;tracking_number&gt; [title]');
+      await ctx.reply('Usage: /add &lt;tracking_number&gt; [title]\nOr: /add usps|fedex|ups|uniuni|yanwen &lt;tracking_number&gt; [title]');
       return;
     }
     await handleAdd(ctx, args);
@@ -866,7 +867,7 @@ export function startBot() {
       'Commands:\n' +
         '/list — List all packages (numbered)\n' +
         '/add &lt;tracking&gt; [title] — Add a package (auto-detect)\n' +
-        '/add usps|fedex|ups|uniuni &lt;tracking&gt; [title] — Explicit carrier\n' +
+        '/add usps|fedex|ups|uniuni|yanwen &lt;tracking&gt; [title] — Explicit carrier\n' +
         '/edit [number or tracking] — Change a package title\n' +
         '/status &lt;number or tracking&gt; — Get detailed status\n' +
         '/remove &lt;number or tracking&gt; — Remove a package (multi: /remove 1,3)\n' +
