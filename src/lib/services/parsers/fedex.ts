@@ -85,9 +85,12 @@ export function parseFedExTrackingText(bodyText: string): FedExParsedPage {
     }
   }
 
+  // Drop summaries that are really page chrome. The not-found message is kept
+  // even though it mentions "tracking number", so it can become an event below.
   if (
-    description.length > 300 ||
-    /travel history|shipment facts|tracking number|shipment overview/i.test(description)
+    !notFoundMatch &&
+    (description.length > 300 ||
+      /travel history|shipment facts|tracking number|shipment overview/i.test(description))
   ) {
     description = '';
   }

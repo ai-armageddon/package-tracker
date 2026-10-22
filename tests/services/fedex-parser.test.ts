@@ -25,6 +25,29 @@ describe('parseFedExTrackingText', () => {
     );
   });
 
+  it('reports an unknown tracking number as a single not-found event', () => {
+    const result = parseFedExTrackingText(readFixture('fedex/not-found.txt'));
+
+    expect(result.description).toBe(
+      "We can't find that tracking number. Please check the number or contact the sender",
+    );
+    expect(result.events).toEqual([
+      {
+        status: 'Tracking number not found',
+        detail: result.description,
+        location: '',
+        date: '',
+        time: '',
+      },
+    ]);
+  });
+
+  it('still drops page chrome that merely mentions a tracking number', () => {
+    const result = parseFedExTrackingText('Enter your tracking number\nTRACKING ID\n123456789012');
+    expect(result.description).toBe('');
+    expect(result.events).toEqual([]);
+  });
+
   it('flags anti-bot and access denied pages instead of parsing them', () => {
     expect(parseFedExTrackingText(readFixture('fedex/blocked.txt'))).toEqual({
       description: '',
