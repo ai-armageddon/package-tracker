@@ -3,6 +3,7 @@ import {
   CARRIERS,
   CARRIER_CONFIG,
   detectCarrier,
+  detectCarrierFromPartialInput,
   getCarrierTrackingUrl,
   isCarrier,
   isUspsInternationalTrackingNumber,
@@ -88,6 +89,35 @@ describe('detectCarrier', () => {
     expect(detectCarrier('ABC')).toBeNull();
     expect(detectCarrier('12345')).toBeNull();
     expect(detectCarrier('1Z123')).toBeNull();
+  });
+});
+
+describe('detectCarrierFromPartialInput', () => {
+  it.each([
+    ['UUS', 'UniUni'],
+    ['uus69', 'UniUni'],
+    ['YWE', 'Yanwen'],
+    ['1Z', 'UPS'],
+    ['1z 999', 'UPS'],
+    ['T12', 'UPS'],
+    ['MI', 'UPS'],
+    ['123456789', 'UPS'],
+  ])('recognizes the prefix %s while the user is still typing', (input, carrier) => {
+    expect(detectCarrierFromPartialInput(input)).toBe(carrier);
+  });
+
+  it('prefers UPS for bare 12-digit numbers, unlike full-format detection', () => {
+    expect(detectCarrierFromPartialInput('123456789012')).toBe('UPS');
+    expect(detectCarrier('123456789012')).toBe('FedEx');
+  });
+
+  it('falls back to full-format detection for everything else', () => {
+    expect(detectCarrierFromPartialInput('9400111899223456789012')).toBe('USPS');
+    expect(detectCarrierFromPartialInput('DT123456789012')).toBe('FedEx');
+    expect(detectCarrierFromPartialInput('LZ123456789US')).toBe('USPS');
+    expect(detectCarrierFromPartialInput('94001')).toBeNull();
+    expect(detectCarrierFromPartialInput('')).toBeNull();
+    expect(detectCarrierFromPartialInput('  ')).toBeNull();
   });
 });
 

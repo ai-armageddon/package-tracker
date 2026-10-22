@@ -2,7 +2,7 @@ import type { TrackingItem } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import {
   CARRIER_CONFIG,
-  detectCarrier,
+  detectCarrierFromPartialInput,
   normalizeTrackingNumber,
   resolveCarrier,
   type Carrier,
@@ -35,31 +35,6 @@ export interface CreateTrackingItemOptions {
   checkInitial?: boolean;
 }
 
-function detectCarrierForLooseInput(tn: string): Carrier | null {
-  const cleaned = normalizeTrackingNumber(tn);
-  if (!cleaned) return null;
-
-  if (/^UUS[0-9A-Z]{0,37}$/.test(cleaned)) {
-    return "UniUni";
-  }
-
-  if (/^YWE[0-9A-Z]{0,27}$/.test(cleaned)) {
-    return "Yanwen";
-  }
-
-  if (
-    /^1Z[0-9A-Z]{0,16}$/.test(cleaned) ||
-    /^T\d{0,10}$/.test(cleaned) ||
-    /^\d{9}$/.test(cleaned) ||
-    /^\d{12}$/.test(cleaned) ||
-    /^MI[0-9A-Z]{0,28}$/.test(cleaned)
-  ) {
-    return "UPS";
-  }
-
-  return detectCarrier(cleaned);
-}
-
 function optionalText(value: unknown) {
   if (typeof value !== "string") return null;
   const text = value.trim();
@@ -71,7 +46,7 @@ function resolveTrackingCarrier(carrier: unknown, cleaned: string): Carrier {
   return (
     (carrierHint
       ? resolveCarrier(carrierHint, cleaned)
-      : detectCarrierForLooseInput(cleaned)) || "USPS"
+      : detectCarrierFromPartialInput(cleaned)) || "USPS"
   );
 }
 
