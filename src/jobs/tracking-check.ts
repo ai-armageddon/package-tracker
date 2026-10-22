@@ -2,17 +2,12 @@ import { prisma } from '@/lib/db/prisma';
 import { getTrackingScraper } from '@/lib/services/tracking';
 import { sendBatchNotification } from '@/lib/services/telegram';
 import { CARRIERS, type Carrier } from '@/lib/services/carriers';
+import type { StatusUpdate } from '@/lib/services/telegram-commands';
+import { decideStatusChange, isCheckDue } from './status-change';
 
 const CHECK_INTERVAL = Number(process.env.CHECK_INTERVAL_MINUTES) || 15;
 const RUN_INITIAL_CHECK = process.env.RUN_INITIAL_TRACKING_CHECK === 'true';
 let schedulerStarted = false;
-
-function shouldCheck(intervalMinutes: number): boolean {
-  const now = new Date();
-  const minutes = now.getMinutes();
-  const seconds = now.getSeconds();
-  return seconds < 60 && minutes % intervalMinutes === 0;
-}
 
 async function checkCarrier(
   carrier: Carrier,
@@ -25,16 +20,7 @@ async function checkCarrier(
     lastDetail: string | null;
   }>
 ): Promise<{
-  updates: Array<{
-    trackingNumber: string;
-    carrier: string;
-    title: string | null;
-    status: string;
-    detail: string;
-    location: string;
-    date: string;
-    time: string;
-  }>;
+  updates: StatusUpdate[];
   toDelete: string[];
 }> {
   if (items.length === 0) return { updates: [], toDelete: [] };
@@ -50,16 +36,7 @@ async function checkCarrier(
     return { updates: [], toDelete: [] };
   }
 
-  const updates: Array<{
-    trackingNumber: string;
-    carrier: string;
-    title: string | null;
-    status: string;
-    detail: string;
-    location: string;
-    date: string;
-    time: string;
-  }> = [];
+  const updates: StatusUpdate[] = [];
   const toDelete: string[] = [];
 
   for (const result of results) {
@@ -69,19 +46,9 @@ async function checkCarrier(
     const latestEvent = result.events[0];
     if (!latestEvent) continue;
 
-    const scrapedIsoDate = latestEvent.date
-      ? new Date(latestEvent.date).toISOString().slice(0, 10)
-      : '';
-    const storedIsoDate = item.lastStatusDate
-      ? new Date(item.lastStatusDate).toISOString().slice(0, 10)
-      : '';
+    const decision = decideStatusChange(item, latestEvent);
 
-    const eventKey = `${latestEvent.status}|${latestEvent.detail}|${scrapedIsoDate}`;
-    const currentKey = `${item.lastStatus}|${item.lastDetail}|${storedIsoDate}`;
-    const hadPriorStatus = !!item.lastStatus;
-    const statusChanged = eventKey !== currentKey;
-
-    if (statusChanged && latestEvent.status) {
+    if (decision.shouldPersist) {
       await prisma.trackingItem.update({
         where: { id: item.id },
         data: {
@@ -117,7 +84,7 @@ async function checkCarrier(
       }
     }
 
-    if (hadPriorStatus && statusChanged && latestEvent.status) {
+    if (decision.shouldNotify) {
       updates.push({
         trackingNumber: result.trackingNumber,
         carrier,
@@ -129,7 +96,7 @@ async function checkCarrier(
         time: latestEvent.time,
       });
 
-      if (/delivered/i.test(latestEvent.status)) {
+      if (decision.shouldAutoDelete) {
         toDelete.push(item.id);
       }
     }
@@ -189,7 +156,7 @@ export function startScheduler() {
   );
 
   setInterval(() => {
-    if (!shouldCheck(CHECK_INTERVAL)) return;
+    if (!isCheckDue(CHECK_INTERVAL)) return;
     runTrackingCheck().catch((err) =>
       console.error('Scheduler error:', err)
     );
