@@ -6,11 +6,27 @@ import { checkTracking } from '@/lib/services/usps';
 import { getTrackingScraper } from '@/lib/services/tracking';
 import {
   CARRIER_CONFIG,
-  detectCarrier,
   isUspsInternationalTrackingNumber,
   resolveCarrier,
 } from '@/lib/services/carriers';
 import type { Carrier } from '@/lib/services/carriers';
+import {
+  carrierBadge,
+  escapeHtml,
+  findClosestPackage,
+  formatBatchNotificationMessage,
+  formatLatestEventSummary,
+  formatStatusBar,
+  formatStatusUpdateMessage,
+  getCommandArgs,
+  hasUspsTrackingData,
+  parseAddCommand,
+  parseCommandName,
+  splitPackageRefs,
+  suggestCommand,
+  trackingLink,
+  type StatusUpdate,
+} from '@/lib/services/telegram-commands';
 
 const globalForTelegram = globalThis as typeof globalThis & {
   packageTrackerBot?: Telegraf;
@@ -71,23 +87,6 @@ function getChatId(): string {
   return chatId;
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-function trackingLink(tn: string, carrier: string = 'USPS'): string {
-  const config = CARRIER_CONFIG[carrier as Carrier] ?? CARRIER_CONFIG.USPS;
-  return `<a href="${config.trackingUrl(tn)}">${escapeHtml(tn)}</a>`;
-}
-
-function carrierBadge(carrier: string): string {
-  if (carrier === 'FedEx') return '🟣';
-  if (carrier === 'UPS') return '🟤';
-  if (carrier === 'UniUni') return '🟠';
-  if (carrier === 'Yanwen') return '🟢';
-  return '🔵';
-}
-
 async function fetchAndSaveTracking(
   tn: string,
   carrier: Carrier,
@@ -139,22 +138,11 @@ async function fetchAndSaveTracking(
       }
     }
 
-    const parts: string[] = [];
-    parts.push(`📬 <b>${escapeHtml(latest.status)}</b>`);
-    if (latest.detail) parts.push(`📋 ${escapeHtml(latest.detail)}`);
-    if (latest.location) parts.push(`📍 ${escapeHtml(latest.location)}`);
-    return parts.join('\n');
+    return formatLatestEventSummary(latest);
   } catch (err) {
     console.error(`[fetchAndSaveTracking] ${carrier} ${tn} failed:`, err);
     return '';
   }
-}
-
-function hasUspsTrackingData(result: TrackingResult | undefined): result is TrackingResult {
-  if (!result) return false;
-  if (result.events.length > 0) return true;
-  const summary = result.summary.trim();
-  return Boolean(summary) && !/^(?:unknown|not found|status not available)$/i.test(summary);
 }
 
 async function verifyUspsInternationalHandoff(
@@ -179,40 +167,6 @@ async function replyNoUspsTrackingData(ctx: Context, trackingNumber: string) {
     `USPS did not return tracking data for <code>${escapeHtml(trackingNumber)}</code>. Check the number or try /add again later.`,
     { parse_mode: 'HTML' }
   );
-}
-
-function levenshtein(a: string, b: string): number {
-  const m = a.length;
-  const n = b.length;
-  const dp: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      dp[i][j] =
-        a[i - 1] === b[j - 1]
-          ? dp[i - 1][j - 1]
-          : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
-    }
-  }
-  return dp[m][n];
-}
-
-const KNOWN_COMMANDS = ['list', 'add', 'edit', 'status', 'remove', 'pause', 'resume', 'check', 'help', 'start', 'packages'];
-
-function suggestCommand(input: string): string | null {
-  const lower = input.toLowerCase();
-  let best: { cmd: string; dist: number } | null = null;
-
-  for (const cmd of KNOWN_COMMANDS) {
-    const dist = levenshtein(lower, cmd);
-    if (dist <= 2 && (!best || dist < best.dist)) {
-      best = { cmd, dist };
-    }
-  }
-
-  if (best && best.dist <= 2) return `/${best.cmd}`;
-  return null;
 }
 
 type ResolveResult =
@@ -244,25 +198,7 @@ async function resolveTrackingRef(ref: string): Promise<ResolveResult> {
     select: { trackingNumber: true, title: true, carrier: true },
   });
 
-  let bestMatch: string | null = null;
-  let bestDist = Infinity;
-
-  for (const p of all) {
-    const tnDist = levenshtein(tn, p.trackingNumber);
-    if (tnDist <= 3 && tnDist < bestDist) {
-      bestDist = tnDist;
-      bestMatch = p.title
-        ? `${escapeHtml(p.title)} (${trackingLink(p.trackingNumber, p.carrier)})`
-        : `${trackingLink(p.trackingNumber, p.carrier)}`;
-    }
-    if (p.title) {
-      const titleDist = levenshtein(trimmed.toLowerCase(), p.title.toLowerCase());
-      if (titleDist <= 3 && titleDist < bestDist) {
-        bestDist = titleDist;
-        bestMatch = `${escapeHtml(p.title)} (${trackingLink(p.trackingNumber, p.carrier)})`;
-      }
-    }
-  }
+  const bestMatch = findClosestPackage(trimmed, all);
 
   if (bestMatch) {
     return {
@@ -272,28 +208,6 @@ async function resolveTrackingRef(ref: string): Promise<ResolveResult> {
   }
 
   return { error: `Tracking number <code>${escapeHtml(tn)}</code> not found.` };
-}
-
-function formatStatusBar(
-  item: {
-    trackingNumber: string;
-    carrier: string;
-    title: string | null;
-    lastStatus: string | null;
-    lastStatusDate: Date | null;
-    lastLocation: string | null;
-    active: boolean;
-  },
-  index: number
-): string {
-  const num = index + 1;
-  const label = item.title || item.trackingNumber;
-  const status = item.lastStatus || 'No status yet';
-  const loc = item.lastLocation ? ` — ${item.lastLocation}` : '';
-  const paused = item.active ? '' : ' ⏸️';
-  const badge = carrierBadge(item.carrier);
-  const tn = item.title ? ` ${trackingLink(item.trackingNumber, item.carrier)}` : '';
-  return `${num}. ${badge} <b>${escapeHtml(label)}</b>${paused}\n   ${tn}\n   ${escapeHtml(status)}${escapeHtml(loc)}`;
 }
 
 async function isAuthorized(ctx: Context): Promise<boolean> {
@@ -327,8 +241,8 @@ async function handleAdd(ctx: Context, args: string) {
   // Parse: [/add] [carrier] <tracking> [title]
   // carrier can be: usps, fedex, ups, uniuni, yanwen, f, u, fx, uus, ywe
   // If first token is a known carrier keyword, use it; otherwise treat as tracking number
-  const parts = args.match(/^(\S+)(?:\s+(\S+)(?:\s+(.+))?)?$/);
-  if (!parts) {
+  const parsed = parseAddCommand(args);
+  if (parsed.kind === 'usage') {
     await ctx.reply(
       'Usage: /add &lt;tracking_number&gt; [title]\nOr: /add usps|fedex|ups|uniuni|yanwen &lt;tracking_number&gt; [title]\nExample: /add 9400100000000000\nExample: /add fedex 123456789012\nExample: /add ups 1Z9999999999999999\nExample: /add uniuni UUS69U2480191264311\nExample: /add yanwen YWE00001663075732',
       { parse_mode: 'HTML' }
@@ -336,30 +250,15 @@ async function handleAdd(ctx: Context, args: string) {
     return;
   }
 
-  let carrier: Carrier | null = null;
-  let trackingNumber: string;
-  let maybeTitle: string | undefined;
-
-  const first = parts[1].trim();
-  const carrierHint = first.toLowerCase();
-
-  const explicitCarrier = resolveCarrier(carrierHint, '');
-  if (explicitCarrier) {
-    if (!parts[2]) {
-      await ctx.reply(
-        'Usage: /add usps|fedex|ups|uniuni|yanwen &lt;tracking_number&gt; [title]',
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-    carrier = explicitCarrier;
-    trackingNumber = parts[2].trim().toUpperCase();
-    maybeTitle = parts[3]?.trim();
-  } else {
-    trackingNumber = first.toUpperCase();
-    maybeTitle = parts[2]?.trim();
-    carrier = detectCarrier(trackingNumber);
+  if (parsed.kind === 'missing_tracking_number') {
+    await ctx.reply(
+      'Usage: /add usps|fedex|ups|uniuni|yanwen &lt;tracking_number&gt; [title]',
+      { parse_mode: 'HTML' }
+    );
+    return;
   }
+
+  const { carrier, trackingNumber, title: maybeTitle } = parsed;
 
   if (!carrier) {
     addSessions.set(String(ctx.chat!.id), { step: 'awaiting_carrier', trackingNumber });
@@ -623,7 +522,7 @@ async function handleEditState(ctx: Context, text: string): Promise<boolean> {
 }
 
 async function handleRemove(ctx: Context, ref: string) {
-  const refs = ref.split(/[, ]+/).filter(Boolean);
+  const refs = splitPackageRefs(ref);
   if (refs.length === 0) {
     await ctx.reply('Usage: /remove &lt;number or tracking_number&gt;\nAccept multiple: /remove 1,3 or /remove 2 3');
     return;
@@ -809,7 +708,7 @@ export function startBot() {
   bot.command('packages', (ctx) => handleList(ctx));
 
   bot.command('add', async (ctx) => {
-    const args = ctx.message.text.replace(/^\/add\s*/, '').trim();
+    const args = getCommandArgs(ctx.message.text, 'add');
     if (!args) {
       await ctx.reply('Usage: /add &lt;tracking_number&gt; [title]\nOr: /add usps|fedex|ups|uniuni|yanwen &lt;tracking_number&gt; [title]');
       return;
@@ -818,7 +717,7 @@ export function startBot() {
   });
 
   bot.command('remove', async (ctx) => {
-    const args = ctx.message.text.replace(/^\/remove\s*/, '').trim();
+    const args = getCommandArgs(ctx.message.text, 'remove');
     if (!args) {
       await ctx.reply('Usage: /remove &lt;number or tracking_number&gt;\nMultiple: /remove 1,3 or /remove 2 3');
       return;
@@ -827,7 +726,7 @@ export function startBot() {
   });
 
   bot.command('status', async (ctx) => {
-    const args = ctx.message.text.replace(/^\/status\s*/, '').trim();
+    const args = getCommandArgs(ctx.message.text, 'status');
     if (!args) {
       await ctx.reply('Usage: /status &lt;number or tracking_number&gt;');
       return;
@@ -836,7 +735,7 @@ export function startBot() {
   });
 
   bot.command('pause', async (ctx) => {
-    const args = ctx.message.text.replace(/^\/pause\s*/, '').trim();
+    const args = getCommandArgs(ctx.message.text, 'pause');
     if (!args) {
       await ctx.reply('Usage: /pause &lt;number or tracking_number&gt;');
       return;
@@ -845,7 +744,7 @@ export function startBot() {
   });
 
   bot.command('resume', async (ctx) => {
-    const args = ctx.message.text.replace(/^\/resume\s*/, '').trim();
+    const args = getCommandArgs(ctx.message.text, 'resume');
     if (!args) {
       await ctx.reply('Usage: /resume &lt;number or tracking_number&gt;');
       return;
@@ -854,12 +753,12 @@ export function startBot() {
   });
 
   bot.command('check', async (ctx) => {
-    const args = ctx.message.text.replace(/^\/check\s*/, '').trim();
+    const args = getCommandArgs(ctx.message.text, 'check');
     await handleCheckNow(ctx, args || undefined);
   });
 
   bot.command('edit', async (ctx) => {
-    const args = ctx.message.text.replace(/^\/edit\s*/, '').trim();
+    const args = getCommandArgs(ctx.message.text, 'edit');
     await handleEdit(ctx, args);
   });
 
@@ -886,7 +785,7 @@ export function startBot() {
       addSessions.delete(String(ctx.chat!.id));
       editSessions.delete(String(ctx.chat!.id));
 
-      const cmdName = text.split(/\s+/)[0].replace(/^\/+/, '').split('@')[0].toLowerCase();
+      const cmdName = parseCommandName(text);
       const suggestion = suggestCommand(cmdName);
       if (suggestion) {
         await ctx.reply(`Unknown command. Did you mean <b>${suggestion}</b>?`, { parse_mode: 'HTML' });
@@ -922,19 +821,16 @@ export async function sendStatusUpdate(
   date: string,
   time: string
 ) {
-  const label = title || trackingNumber;
-  const loc = location ? `📍 ${location}` : '';
-  const when = date && time ? `🕐 ${date} ${time}` : '';
-  const badge = carrierBadge(carrier);
-
-  const message = [
-    `${badge} 📦 <b>${escapeHtml(label)}</b>`,
-    `🔢 ${trackingLink(trackingNumber, carrier)}`,
-    `📬 <b>${escapeHtml(status)}</b>`,
-    detail && `📋 ${escapeHtml(detail)}`,
-    loc,
-    when,
-  ].filter(Boolean).join('\n');
+  const message = formatStatusUpdateMessage({
+    trackingNumber,
+    title,
+    carrier,
+    status,
+    detail,
+    location,
+    date,
+    time,
+  });
 
   try {
     await getBot().telegram.sendMessage(getChatId(), message, { parse_mode: 'HTML' });
@@ -943,18 +839,7 @@ export async function sendStatusUpdate(
   }
 }
 
-export async function sendBatchNotification(
-  updates: Array<{
-    trackingNumber: string;
-    title: string | null;
-    carrier?: string;
-    status: string;
-    detail: string;
-    location: string;
-    date: string;
-    time: string;
-  }>
-) {
+export async function sendBatchNotification(updates: StatusUpdate[]) {
   if (updates.length === 0) return;
 
   if (updates.length === 1) {
@@ -963,13 +848,7 @@ export async function sendBatchNotification(
     return;
   }
 
-  const lines = updates.map((u) => {
-    const label = u.title ? `${u.title} (${u.trackingNumber})` : u.trackingNumber;
-    const badge = carrierBadge(u.carrier ?? 'USPS');
-    return `${badge} • <b>${escapeHtml(label)}</b>: ${escapeHtml(u.status)}`;
-  });
-
-  const message = [`📬 <b>${updates.length} tracking updates</b>`, '', ...lines].join('\n');
+  const message = formatBatchNotificationMessage(updates);
 
   try {
     await getBot().telegram.sendMessage(getChatId(), message, { parse_mode: 'HTML' });
