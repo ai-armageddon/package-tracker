@@ -4,7 +4,8 @@ import { checkFedExTracking } from '@/lib/services/fedex';
 import { checkUpsTracking } from '@/lib/services/ups';
 import { checkUniUniTracking } from '@/lib/services/uniuni';
 import { checkYanwenTracking } from '@/lib/services/yanwen';
-import { checkTracking, type TrackingResult } from '@/lib/services/usps';
+import type { TrackingResult } from '@/lib/services/tracking-types';
+import { checkTracking } from '@/lib/services/usps';
 
 type TrackingItemRef = {
   id: string;

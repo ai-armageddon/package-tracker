@@ -1,0 +1,34 @@
+[
+  {
+    "expressCode": "YWE00001663075732",
+    "events": [
+      {
+        "timestamp": 1792373400000,
+        "timeZone": "+08:00",
+        "category": "Transit",
+        "message": "Departed from Shenzhen sorting center",
+        "location": { "city": "Shenzhen", "state": "Guangdong", "country": "CN" }
+      },
+      {
+        "timestamp": 1792613100000,
+        "timeZone": "-07:00",
+        "category": "Deliverd",
+        "message": "Delivered, left in mailbox",
+        "location": { "city": "San Francisco", "state": "CA", "country": "US" }
+      },
+      {
+        "timestamp": 1792317600000,
+        "timeZone": "+08:00",
+        "category": "Accepted",
+        "message": "Shipment information received"
+      },
+      { "timestamp": 1792288800000, "category": "Alert", "message": "" }
+    ]
+  },
+  {
+    "expressCode": "YWE00001663075733",
+    "events": [
+      { "timestamp": 1792288800000, "timeZone": "+00:00", "category": "Transit", "message": "Other parcel" }
+    ]
+  }
+]

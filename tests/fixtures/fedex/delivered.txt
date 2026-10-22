@@ -1,0 +1,32 @@
+FedEx Tracking
+DELIVERED
+Tuesday, October 20, 2026 at 2:15 PM
+Your package has been delivered. Signed for by: J.SMITH
+TRACKING ID
+123456789012
+Delivery details
+Travel history
+Local Scan Time
+Tuesday, 10/20/2026
+2:15 PM
+Delivered
+SAN FRANCISCO, CA
+Left at front door. Package delivered to recipient address - release authorized
+8:02 AM
+On FedEx vehicle for delivery
+SAN FRANCISCO, CA
+5:31 AM
+At local FedEx facility
+SAN FRANCISCO, CA
+Monday, 10/19/2026
+11:48 PM
+Departed FedEx location
+OAKLAND, CA
+7:16 PM
+Arrived at FedEx location
+OAKLAND, CA
+Sunday, 10/18/2026
+4:05 PM
+Picked up
+LOS ANGELES, CA
+Shipment facts

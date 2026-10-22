@@ -1,7 +1,8 @@
 import { Telegraf, Context } from 'telegraf';
 import { message } from 'telegraf/filters';
 import { prisma } from '@/lib/db/prisma';
-import { checkTracking, type TrackingResult } from '@/lib/services/usps';
+import type { TrackingResult } from '@/lib/services/tracking-types';
+import { checkTracking } from '@/lib/services/usps';
 import { getTrackingScraper } from '@/lib/services/tracking';
 import {
   CARRIER_CONFIG,

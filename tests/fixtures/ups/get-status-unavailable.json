@@ -1,0 +1,10 @@
+{
+  "statusCode": "200",
+  "trackDetails": [
+    {
+      "trackingNumber": "1Z999AA10123456786",
+      "packageStatus": "",
+      "errorText": "We are unable to complete your tracking request at this time. Please try again later."
+    }
+  ]
+}

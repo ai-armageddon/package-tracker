@@ -1,0 +1,82 @@
+{
+  "statusCode": "200",
+  "statusText": "Successful",
+  "isLoggedInUser": false,
+  "trackedDateTime": "10/21/2026 9:15 A.M. EDT",
+  "trackDetails": [
+    {
+      "trackingNumber": "1Z999AA10123456784",
+      "packageStatus": "Delivered",
+      "packageStatusType": "D",
+      "packageStatusTime": "",
+      "packageStatusDate": "",
+      "deliveredDate": "10/20/2026",
+      "deliveredTime": "2:15 P.M.",
+      "deliveredDayCMSKey": "cms.stapp.tue",
+      "scheduledDeliveryDate": "",
+      "scheduledDeliveryDateDetail": null,
+      "shipmentProgressActivities": [
+        {
+          "date": "10/20/2026",
+          "time": "2:15 P.M.",
+          "location": "SAN FRANCISCO, CA, US",
+          "activityScan": "Delivered",
+          "milestoneName": {
+            "name": "Delivered"
+          }
+        },
+        {
+          "date": "10/20/2026",
+          "time": "8:41 A.M.",
+          "location": "SAN FRANCISCO, CA, US",
+          "activityScan": "Out For Delivery Today"
+        },
+        {
+          "date": "10/19/2026",
+          "time": "11:02 P.M.",
+          "location": "OAKLAND, CA, US",
+          "activityScan": "Arrived at Facility",
+          "activityDescription": "Package arrived at a UPS facility"
+        },
+        {
+          "date": "10/19/2026",
+          "time": "3:45 P.M.",
+          "location": "LOS ANGELES, CA, US",
+          "activityScan": "Departed from Facility"
+        }
+      ],
+      "milestones": [
+        {
+          "name": "Label Created",
+          "isCurrent": false,
+          "isCompleted": true,
+          "isFuture": false,
+          "date": "10/18/2026"
+        },
+        {
+          "name": "In Transit",
+          "isCurrent": false,
+          "isCompleted": true,
+          "isFuture": false,
+          "date": "10/19/2026"
+        },
+        {
+          "name": "Out for Delivery",
+          "isCurrent": false,
+          "isCompleted": true,
+          "isFuture": false,
+          "date": "10/20/2026"
+        },
+        {
+          "name": "Delivered",
+          "isCurrent": true,
+          "isCompleted": true,
+          "isFuture": false,
+          "date": "10/20/2026",
+          "time": "2:15 P.M.",
+          "location": "SAN FRANCISCO, CA, US"
+        }
+      ]
+    }
+  ]
+}

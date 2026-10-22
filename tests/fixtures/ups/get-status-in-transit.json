@@ -1,0 +1,70 @@
+{
+  "statusCode": "200",
+  "statusText": "Successful",
+  "trackDetails": [
+    {
+      "trackingNumber": "1Z999AA10123456785",
+      "packageStatus": "In Transit",
+      "packageStatusType": "I",
+      "packageStatusTime": "cms.stapp.by7pm",
+      "scheduledDeliveryDayCMSKey": "cms.stapp.thu",
+      "scheduledDeliveryDateDetail": {
+        "monthCMSKey": "cms.stapp.oct",
+        "dayNum": "22"
+      },
+      "shipmentProgressActivities": [
+        {
+          "date": "10/19/2026",
+          "time": "11:02 P.M.",
+          "location": "OAKLAND, CA, US",
+          "activityScan": "Arrived at Facility"
+        },
+        {
+          "date": "10/19/2026",
+          "time": "3:45 P.M.",
+          "location": "LOS ANGELES, CA, US",
+          "activityScan": "Departed from Facility"
+        },
+        {
+          "date": "10/18/2026",
+          "time": "6:30 P.M.",
+          "location": "United States",
+          "activityScan": "Shipper created a label, UPS has not received the package yet.",
+          "milestoneName": {
+            "name": "Label Created"
+          }
+        }
+      ],
+      "milestones": [
+        {
+          "name": "Label Created",
+          "isCurrent": false,
+          "isCompleted": true,
+          "isFuture": false,
+          "date": "10/18/2026"
+        },
+        {
+          "name": "In Transit",
+          "isCurrent": true,
+          "isCompleted": false,
+          "isFuture": false,
+          "date": "10/19/2026",
+          "time": "11:02 P.M.",
+          "location": "OAKLAND, CA, US"
+        },
+        {
+          "name": "Out for Delivery",
+          "isCurrent": false,
+          "isCompleted": false,
+          "isFuture": true
+        },
+        {
+          "name": "Delivered",
+          "isCurrent": false,
+          "isCompleted": false,
+          "isFuture": true
+        }
+      ]
+    }
+  ]
+}

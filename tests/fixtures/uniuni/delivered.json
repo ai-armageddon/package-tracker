@@ -1,0 +1,42 @@
+{
+  "ret_code": "0",
+  "ret_msg": "success",
+  "data": {
+    "valid_tno": [
+      {
+        "tno": "UUS69U2480191264311",
+        "state": "Delivered",
+        "spath_list": [
+          {
+            "pathTime": 1792482000,
+            "code": "Out for Delivery",
+            "pathInfo": "Out for delivery",
+            "pathAddress": "San Francisco, CA"
+          },
+          {
+            "pathTime": 1792505700,
+            "code": "Delivered",
+            "description_en": "Delivered",
+            "pathInfo": "Package delivered. Left at front door.",
+            "pathAddress": "San Francisco, CA"
+          },
+          {
+            "pathTime": 1792447500,
+            "code": "In Transit",
+            "pathInfo": "Arrived at local facility",
+            "pathAddr": "Oakland, CA"
+          },
+          { "pathTime": 0 }
+        ]
+      },
+      {
+        "tno": "UUS69U2480191264399",
+        "state": "In Transit",
+        "spath_list": [
+          { "pathTime": 1792447500, "code": "In Transit", "pathInfo": "Other parcel" }
+        ]
+      }
+    ],
+    "invalid_tno": []
+  }
+}
