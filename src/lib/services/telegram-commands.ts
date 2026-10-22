@@ -115,11 +115,12 @@ export function parseAddCommand(args: string): AddCommand {
   }
 
   const trackingNumber = first.toUpperCase();
+  const title = [parts[2], parts[3]].filter(Boolean).join(' ').trim();
   return {
     kind: 'ok',
     carrier: detectCarrier(trackingNumber),
     trackingNumber,
-    title: parts[2]?.trim(),
+    title: title || undefined,
   };
 }
 

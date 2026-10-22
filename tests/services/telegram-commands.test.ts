@@ -133,6 +133,15 @@ describe('parseAddCommand', () => {
     });
   });
 
+  it('keeps the whole multi-word title when the carrier is auto-detected', () => {
+    expect(parseAddCommand('9400111899223456789012 Birthday gift for mom')).toEqual({
+      kind: 'ok',
+      carrier: 'USPS',
+      trackingNumber: '9400111899223456789012',
+      title: 'Birthday gift for mom',
+    });
+  });
+
   it('returns a null carrier for unrecognized formats so the bot can ask', () => {
     expect(parseAddCommand('nope-number')).toEqual({
       kind: 'ok',
