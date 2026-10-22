@@ -1,5 +1,8 @@
 # Package Tracker
 
+[![CI](https://github.com/ai-armageddon/package-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/ai-armageddon/package-tracker/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 Track USPS, FedEx, UPS, UniUni, and Yanwen packages — get Telegram notifications when status changes. No API keys required.
 
 ## Features
@@ -38,9 +41,9 @@ cp .env.example .env
 # Setup database
 npx prisma db push
 
-# Find your Telegram chat ID (send any message to your bot first)
-./find-chat.sh
-# Copy the chat ID into TELEGRAM_CHAT_ID in .env
+# Find your Telegram chat ID: message your bot once, then open
+#   https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/getUpdates
+# and copy the "chat" -> "id" value into TELEGRAM_CHAT_ID in .env
 
 # Start
 npm run dev
@@ -118,9 +121,44 @@ UPS tracking is now built into the app and works the same way as USPS and FedEx 
 - Supports explicit carrier selection with `/add yanwen <tracking> [title]` for other Yanwen formats
 - Captures status, location, date, time, and tracking history from Yanwen Express's official tracking endpoint, with event times shown in each event's local time zone
 
+## Development
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the dev server: web UI, API, the scheduled checker, and the Telegram bot |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run typecheck` | `tsc --noEmit` over the app and the tests |
+| `npm test` | Run the Vitest suite once (`npm run test:watch` for watch mode) |
+| `npm run db:push` / `npm run db:migrate` / `npm run db:studio` | Prisma schema sync, migrations, and data browser |
+
+### Tests
+
+Each carrier integration is split in two. `src/lib/services/<carrier>.ts` drives Puppeteer (or `fetch` for Yanwen) and captures the page text or JSON; `src/lib/services/parsers/<carrier>.ts` turns that capture into the shared `TrackingResult` model. The parsers have no browser dependency, so the suite in `tests/` runs them against fixtures in `tests/fixtures/` that cover delivered, in-transit, pre-shipment, summary-only, not-found, outage, and anti-bot pages.
+
+The same suite covers carrier auto-detection and validation, bulk import parsing, Telegram command parsing and message formatting, the status-change rules that decide when a notification is sent, and the web UI's import helpers. Nothing in it touches the network or a database.
+
+CI runs typecheck, tests, and `next build` on Node 22 and 24 for every push and pull request.
+
+### Project layout
+
+```
+src/app/               Next.js routes: web UI, /api/trackings, read-only /api/v1, auth
+src/components/home/   Home page pieces: add form, bulk import panel and hook, package cards
+src/jobs/              Scheduled tracking check and the status-change rules it applies
+src/lib/services/      Carrier scrapers, parsers/, carrier detection, Telegram bot, bulk import parsing
+prisma/                Database schema
+tests/                 Vitest suites and carrier fixtures
+docs/decisions/        Architecture decision records
+```
+
 ## Tech Stack
 
 - Next.js 14 + TypeScript + Tailwind CSS
 - Prisma + PostgreSQL
 - Puppeteer + Stealth plugin (carrier page scraping)
 - Telegraf (Telegram bot)
+- Vitest (unit tests; no browser or database needed)
+
+## License
+
+[MIT](LICENSE)
