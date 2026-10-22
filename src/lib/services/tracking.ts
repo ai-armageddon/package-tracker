@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db/prisma';
+import { parseEventDate } from '@/lib/services/event-dates';
 import { isCarrier, type Carrier } from '@/lib/services/carriers';
 import { checkFedExTracking } from '@/lib/services/fedex';
 import { checkUpsTracking } from '@/lib/services/ups';
@@ -39,7 +40,7 @@ export async function checkAndSaveTrackingItem(
       lastStatus: latest.status,
       lastDetail: latest.detail,
       lastLocation: latest.location || null,
-      lastStatusDate: latest.date ? new Date(latest.date) : null,
+      lastStatusDate: parseEventDate(latest.date),
     },
   });
 

@@ -3,6 +3,7 @@ import { getTrackingScraper } from '@/lib/services/tracking';
 import { sendBatchNotification } from '@/lib/services/telegram';
 import { CARRIERS, type Carrier } from '@/lib/services/carriers';
 import type { StatusUpdate } from '@/lib/services/telegram-commands';
+import { parseEventDate } from '@/lib/services/event-dates';
 import { decideStatusChange, isCheckDue } from './status-change';
 
 const CHECK_INTERVAL = Number(process.env.CHECK_INTERVAL_MINUTES) || 15;
@@ -55,7 +56,7 @@ async function checkCarrier(
           lastStatus: latestEvent.status,
           lastDetail: latestEvent.detail,
           lastLocation: latestEvent.location || null,
-          lastStatusDate: latestEvent.date ? new Date(latestEvent.date) : null,
+          lastStatusDate: parseEventDate(latestEvent.date),
         },
       });
 

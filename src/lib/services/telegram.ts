@@ -1,6 +1,7 @@
 import { Telegraf, Context } from 'telegraf';
 import { message } from 'telegraf/filters';
 import { prisma } from '@/lib/db/prisma';
+import { parseEventDate } from '@/lib/services/event-dates';
 import type { TrackingResult } from '@/lib/services/tracking-types';
 import { checkTracking } from '@/lib/services/usps';
 import { getTrackingScraper } from '@/lib/services/tracking';
@@ -110,7 +111,7 @@ async function fetchAndSaveTracking(
           lastStatus: latest.status,
           lastDetail: latest.detail,
           lastLocation: latest.location || null,
-          lastStatusDate: latest.date ? new Date(latest.date) : null,
+          lastStatusDate: parseEventDate(latest.date),
         },
       });
 

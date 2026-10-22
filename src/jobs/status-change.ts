@@ -1,3 +1,4 @@
+import { toIsoDay } from '@/lib/services/event-dates';
 import type { TrackingEvent } from '@/lib/services/tracking-types';
 
 /** The last status the database remembers for a package. */
@@ -21,11 +22,6 @@ export interface StatusChangeDecision {
 /** True when a scheduler tick lands on an interval boundary (e.g. :00, :15, :30, :45). */
 export function isCheckDue(intervalMinutes: number, now: Date = new Date()): boolean {
   return now.getMinutes() % intervalMinutes === 0;
-}
-
-/** The calendar day (YYYY-MM-DD, UTC) of a stored or scraped date, or '' when there is none. */
-export function toIsoDay(value: string | Date | null | undefined): string {
-  return value ? new Date(value).toISOString().slice(0, 10) : '';
 }
 
 export function buildStatusKey(status: string | null, detail: string | null, isoDay: string): string {

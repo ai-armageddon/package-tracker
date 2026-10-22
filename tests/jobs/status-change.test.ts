@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildStatusKey, decideStatusChange, isCheckDue, toIsoDay } from '@/jobs/status-change';
+import { buildStatusKey, decideStatusChange, isCheckDue } from '@/jobs/status-change';
 
 const event = (overrides: Partial<Parameters<typeof decideStatusChange>[1]> = {}) => ({
   status: 'In Transit',
@@ -24,16 +24,7 @@ describe('isCheckDue', () => {
   });
 });
 
-describe('toIsoDay / buildStatusKey', () => {
-  it('reduces scraped and stored dates to a calendar day', () => {
-    expect(toIsoDay('October 20, 2026')).toBe('2026-10-20');
-    expect(toIsoDay('10/20/2026')).toBe('2026-10-20');
-    expect(toIsoDay(new Date(Date.UTC(2026, 9, 20, 23, 59))).valueOf()).toBe('2026-10-20');
-    expect(toIsoDay('')).toBe('');
-    expect(toIsoDay(null)).toBe('');
-    expect(toIsoDay(undefined)).toBe('');
-  });
-
+describe('buildStatusKey', () => {
   it('joins status, detail, and day into one comparable key', () => {
     expect(buildStatusKey('Delivered', 'Left at door', '2026-10-20')).toBe(
       'Delivered|Left at door|2026-10-20',
@@ -92,6 +83,12 @@ describe('decideStatusChange', () => {
     expect(decision.shouldPersist).toBe(true);
     expect(decision.shouldNotify).toBe(false);
     expect(decision.shouldAutoDelete).toBe(false);
+  });
+
+  it('treats an unparseable scraped date as a different day instead of throwing', () => {
+    const decision = decideStatusChange(stored, event({ date: 'Tracking number not found' }));
+    expect(decision.changed).toBe(true);
+    expect(decision.shouldPersist).toBe(true);
   });
 
   it('does not persist or notify an event without a status', () => {
