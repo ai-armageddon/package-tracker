@@ -74,6 +74,17 @@ export const CARRIER_THEMES: Record<Carrier, CarrierTheme> = {
     statusTextClass: "text-orange-300",
     timelineDotClass: "carrier-timeline-dot-uniuni",
   },
+  SpeedX: {
+    label: "SpeedX",
+    formatHint: "SPX + letters/digits",
+    badgeClass: "border-sky-600 bg-sky-950 text-sky-300",
+    cardClass: "border-l-sky-500",
+    detectedClass: "border-sky-700 bg-sky-950 text-sky-300",
+    historyBorderClass: "border-sky-600",
+    historyCardClass: "bg-gradient-to-r from-sky-950/40",
+    statusTextClass: "text-sky-300",
+    timelineDotClass: "border-sky-400 bg-sky-400",
+  },
   Yanwen: {
     label: "Yanwen",
     formatHint: "YWE + letters/digits",
@@ -104,6 +115,15 @@ function LogoSvg({
   ...props
 }: SVGProps<SVGSVGElement> & { carrier: string | null | undefined }) {
   const knownCarrier = toCarrier(carrier);
+
+  if (knownCarrier === "SpeedX") {
+    return (
+      <svg viewBox="0 0 86 48" role="img" aria-label="SpeedX logo" {...props}>
+        <rect width="86" height="48" rx="9" fill="#fff" />
+        <image href="/speedx.svg" x="4" y="8" width="78" height="32" />
+      </svg>
+    );
+  }
 
   if (knownCarrier === "Yanwen") {
     return (

@@ -41,12 +41,13 @@ describe('trackingLink', () => {
 
 describe('carrierBadge', () => {
   it('uses one color per carrier and blue for anything else', () => {
-    expect(['USPS', 'FedEx', 'UPS', 'UniUni', 'Yanwen'].map(carrierBadge)).toEqual([
+    expect(['USPS', 'FedEx', 'UPS', 'UniUni', 'Yanwen', 'SpeedX'].map(carrierBadge)).toEqual([
       '🔵',
       '🟣',
       '🟤',
       '🟠',
       '🟢',
+      '⚡',
     ]);
     expect(carrierBadge('DHL')).toBe('🔵');
   });

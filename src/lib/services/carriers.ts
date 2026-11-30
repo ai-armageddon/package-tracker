@@ -1,4 +1,4 @@
-export const CARRIERS = ["USPS", "FedEx", "UPS", "UniUni", "Yanwen"] as const;
+export const CARRIERS = ["USPS", "FedEx", "UPS", "UniUni", "Yanwen", "SpeedX"] as const;
 export type Carrier = (typeof CARRIERS)[number];
 
 export function normalizeTrackingNumber(tn: string): string {
@@ -88,6 +88,14 @@ export const CARRIER_CONFIG: Record<Carrier, CarrierConfig> = {
     // selection permissive while auto-detection below stays prefix-based.
     validate: (tn) => /^[0-9A-Z]{8,40}$/.test(normalizeTrackingNumber(tn)),
   },
+  SpeedX: {
+    name: "SpeedX",
+    trackingUrl: (tn) =>
+      `https://tracking.speedx.io/${encodeURIComponent(normalizeTrackingNumber(tn))}`,
+    homeUrl: "https://speedx.io",
+    favicon: "https://tracking.speedx.io/logo.svg",
+    validate: (tn) => /^SPX[0-9A-Z]+$/.test(normalizeTrackingNumber(tn)),
+  },
   Yanwen: {
     name: "Yanwen",
     trackingUrl: (tn) =>
@@ -104,6 +112,7 @@ export function detectCarrier(tn: string): Carrier | null {
   const cleaned = normalizeTrackingNumber(tn);
   if (/^UUS[0-9A-Z]{8,37}$/.test(cleaned)) return "UniUni";
   if (/^YWE[0-9A-Z]{8,27}$/.test(cleaned)) return "Yanwen";
+  if (CARRIER_CONFIG.SpeedX.validate(cleaned)) return "SpeedX";
   if (isDistinctUpsTrackingNumber(cleaned)) return "UPS";
   if (CARRIER_CONFIG.USPS.validate(cleaned)) return "USPS";
   if (CARRIER_CONFIG.FedEx.validate(cleaned)) return "FedEx";
@@ -118,6 +127,7 @@ export function detectCarrier(tn: string): Carrier | null {
 export function detectCarrierFromPartialInput(tn: string): Carrier | null {
   const cleaned = normalizeTrackingNumber(tn);
   if (!cleaned) return null;
+  if (cleaned === "SPX") return "SpeedX";
 
   if (/^UUS[0-9A-Z]{0,37}$/.test(cleaned)) {
     return "UniUni";
@@ -154,6 +164,7 @@ export function resolveCarrier(
   if (hint === "yanwen" || hint === "yanwen express" || hint === "ywe" || hint === "yw") {
     return "Yanwen";
   }
+  if (hint === "speedx" || hint === "spx") return "SpeedX";
   return detectCarrier(tn);
 }
 

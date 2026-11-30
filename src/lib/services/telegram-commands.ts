@@ -40,6 +40,7 @@ export function carrierBadge(carrier: string): string {
   if (carrier === 'UPS') return '🟤';
   if (carrier === 'UniUni') return '🟠';
   if (carrier === 'Yanwen') return '🟢';
+  if (carrier === 'SpeedX') return '⚡';
   return '🔵';
 }
 

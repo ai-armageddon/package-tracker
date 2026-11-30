@@ -25,7 +25,7 @@ describe('normalizeTrackingNumber', () => {
 
 describe('isCarrier', () => {
   it('accepts exactly the supported carrier names', () => {
-    expect(CARRIERS).toEqual(['USPS', 'FedEx', 'UPS', 'UniUni', 'Yanwen']);
+    expect(CARRIERS).toEqual(['USPS', 'FedEx', 'UPS', 'UniUni', 'Yanwen', 'SpeedX']);
     for (const carrier of CARRIERS) expect(isCarrier(carrier)).toBe(true);
     expect(isCarrier('usps')).toBe(false);
     expect(isCarrier('DHL')).toBe(false);
@@ -62,6 +62,7 @@ describe('detectCarrier', () => {
     ['UUS69U2480191264311', 'UniUni'],
     ['uus69u2480191264311', 'UniUni'],
     ['YWE00001663075732', 'Yanwen'],
+    ['spxgeg-000000000001', 'SpeedX'],
   ])('detects %s as %s', (trackingNumber, carrier) => {
     expect(detectCarrier(trackingNumber)).toBe(carrier);
   });
@@ -87,6 +88,8 @@ describe('detectCarrier', () => {
   it('returns null for unknown formats', () => {
     expect(detectCarrier('')).toBeNull();
     expect(detectCarrier('ABC')).toBeNull();
+    expect(detectCarrier('SPX')).toBeNull();
+    expect(detectCarrier('SPXGEG?123456')).toBeNull();
     expect(detectCarrier('12345')).toBeNull();
     expect(detectCarrier('1Z123')).toBeNull();
   });
@@ -97,6 +100,7 @@ describe('detectCarrierFromPartialInput', () => {
     ['UUS', 'UniUni'],
     ['uus69', 'UniUni'],
     ['YWE', 'Yanwen'],
+    ['spx', 'SpeedX'],
     ['1Z', 'UPS'],
     ['1z 999', 'UPS'],
     ['T12', 'UPS'],
@@ -138,6 +142,8 @@ describe('resolveCarrier', () => {
     ['yanwen express', 'Yanwen'],
     ['ywe', 'Yanwen'],
     ['yw', 'Yanwen'],
+    ['speedx', 'SpeedX'],
+    ['SPX', 'SpeedX'],
   ])('maps the hint %s to %s', (hint, carrier) => {
     expect(resolveCarrier(hint, '')).toBe(carrier);
   });
@@ -213,6 +219,9 @@ describe('tracking URLs', () => {
     );
     expect(CARRIER_CONFIG.Yanwen.trackingUrl('YWE00001663075732')).toContain(
       'label=YWE00001663075732',
+    );
+    expect(getCarrierTrackingUrl('SpeedX', 'spxgeg-000000000001')).toBe(
+      'https://tracking.speedx.io/SPXGEG000000000001',
     );
     expect(CARRIER_CONFIG.USPS.trackingUrl('a b&c')).toBe(
       'https://tools.usps.com/tracking/a%20b%26c',

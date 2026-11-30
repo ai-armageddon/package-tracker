@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { execSync } from 'child_process';
 import { cookies } from 'next/headers';
 import { AUTH_COOKIE_NAME, verifySessionToken } from '@/lib/auth';
+import { CARRIERS } from '@/lib/services/carriers';
 import './globals.css';
 
 function getVersion() {
@@ -40,7 +41,7 @@ export default async function RootLayout({
                   Package Tracking
                 </h1>
                 <p className="text-[11px] leading-tight text-gray-500">
-                  USPS · FedEx · UPS
+                  {CARRIERS.join(' · ')}
                 </p>
               </div>
             </div>
