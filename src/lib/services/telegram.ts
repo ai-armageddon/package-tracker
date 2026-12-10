@@ -1,10 +1,10 @@
 import { Telegraf, Context } from 'telegraf';
 import { message } from 'telegraf/filters';
 import { prisma } from '@/lib/db/prisma';
-import { parseEventDate } from '@/lib/services/event-dates';
+import { Prisma } from '@prisma/client';
 import type { TrackingResult } from '@/lib/services/tracking-types';
 import { checkTracking } from '@/lib/services/usps';
-import { getTrackingScraper } from '@/lib/services/tracking';
+import { checkAndSaveTrackingItem } from '@/lib/services/tracking';
 import {
   CARRIER_CONFIG,
   isUspsInternationalTrackingNumber,
@@ -43,13 +43,11 @@ type AddState =
       step: 'awaiting_title_yn';
       trackingNumber: string;
       carrier: Carrier;
-      prefetchedTracking?: TrackingResult;
     }
   | {
       step: 'awaiting_title';
       trackingNumber: string;
       carrier: Carrier;
-      prefetchedTracking?: TrackingResult;
     };
 
 type EditState =
@@ -88,72 +86,24 @@ function getChatId(): string {
   return chatId;
 }
 
-async function fetchAndSaveTracking(
-  tn: string,
-  carrier: Carrier,
-  prefetchedTracking?: TrackingResult
-): Promise<string> {
-  try {
-    const scraper = getTrackingScraper(carrier);
-    const results = prefetchedTracking ? [prefetchedTracking] : await scraper([tn]);
-    const r = results[0];
-    if (!r || !r.events.length) return '';
+// Serialize initial lookups for each carrier so concurrent adds can share a
+// configured browser profile safely while other carriers start immediately.
+const carrierLookups = new Map<Carrier, Promise<void>>();
 
-    const latest = r.events[0];
-
-    const item = await prisma.trackingItem.findFirst({
-      where: { trackingNumber: tn, carrier },
-    });
-    if (item) {
-      await prisma.trackingItem.update({
-        where: { id: item.id },
-        data: {
-          lastStatus: latest.status,
-          lastDetail: latest.detail,
-          lastLocation: latest.location || null,
-          lastStatusDate: parseEventDate(latest.date),
-        },
-      });
-
-      for (const event of r.events) {
-        const exists = await prisma.statusHistory.findFirst({
-          where: {
-            trackingItemId: item.id,
-            eventDate: event.date,
-            eventTime: event.time,
-            status: event.status,
-          },
-        });
-        if (!exists) {
-          await prisma.statusHistory.create({
-            data: {
-              trackingItemId: item.id,
-              status: event.status,
-              detail: event.detail,
-              location: event.location || null,
-              eventDate: event.date,
-              eventTime: event.time,
-            },
-          });
-        }
-      }
-    }
-
-    return formatLatestEventSummary(latest);
-  } catch (err) {
-    console.error(`[fetchAndSaveTracking] ${carrier} ${tn} failed:`, err);
-    return '';
-  }
+function queueLookup<T>(carrier: Carrier, lookup: () => Promise<T>): Promise<T> {
+  const previous = carrierLookups.get(carrier) ?? Promise.resolve();
+  const result = previous.then(lookup);
+  const tail = result.then(() => {}, () => {});
+  carrierLookups.set(carrier, tail);
+  void tail.then(() => {
+    if (carrierLookups.get(carrier) === tail) carrierLookups.delete(carrier);
+  });
+  return result;
 }
 
 async function verifyUspsInternationalHandoff(
-  trackingNumber: string,
-  carrier: Carrier
-): Promise<TrackingResult | undefined | null> {
-  if (carrier !== 'USPS' || !isUspsInternationalTrackingNumber(trackingNumber)) {
-    return undefined;
-  }
-
+  trackingNumber: string
+): Promise<TrackingResult | null> {
   try {
     const result = (await checkTracking([trackingNumber]))[0];
     return hasUspsTrackingData(result) ? result : null;
@@ -163,11 +113,58 @@ async function verifyUspsInternationalHandoff(
   }
 }
 
-async function replyNoUspsTrackingData(ctx: Context, trackingNumber: string) {
-  await ctx.reply(
-    `USPS did not return tracking data for <code>${escapeHtml(trackingNumber)}</code>. Check the number or try /add again later.`,
+async function addAndCheckPackage(trackingNumber: string, carrier: Carrier, title?: string) {
+  const link = trackingLink(trackingNumber, carrier);
+  const label = title ? `<b>${escapeHtml(title)}</b>\n${link}` : link;
+  let verified: TrackingResult | undefined;
+  if (carrier === 'USPS' && isUspsInternationalTrackingNumber(trackingNumber)) {
+    const result = await queueLookup(carrier, () => verifyUspsInternationalHandoff(trackingNumber));
+    if (!result) {
+      return { added: false, message: `USPS did not return tracking data for ${link}. Check the number or try /add again later.` };
+    }
+    verified = result;
+  }
+
+  let item;
+  try {
+    item = await prisma.trackingItem.create({ data: { trackingNumber, carrier, title: title ?? null } });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      return { added: false, message: `${link} already exists.` };
+    }
+    console.error(`Failed to add ${carrier} ${trackingNumber}:`, err);
+    return { added: false, message: `Could not add ${link}. Try /add again later.` };
+  }
+
+  let status;
+  try {
+    const result = verified
+      ? await checkAndSaveTrackingItem(item, verified)
+      : await queueLookup(carrier, () => checkAndSaveTrackingItem(item));
+    const latest = result?.events[0];
+    status = latest ? formatLatestEventSummary(latest) : 'No tracking events available yet.';
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+      return { added: false, message: `${link} was removed during the lookup.` };
+    }
+    console.error(`Initial ${carrier} lookup failed for ${trackingNumber}:`, err);
+    status = 'Tracking lookup failed. You can retry with /check.';
+  }
+  return { added: true, message: `✅ Added ${carrierBadge(carrier)} ${label}\n\n${status}` };
+}
+
+async function submitAdd(ctx: Context, trackingNumber: string, carrier: Carrier, title?: string) {
+  const receipt = await ctx.reply(
+    `Checking ${trackingLink(trackingNumber, carrier)} in the background. You can add another package now.`,
     { parse_mode: 'HTML' }
   );
+  void addAndCheckPackage(trackingNumber, carrier, title).then(async (result) => {
+    await ctx.reply(result.message, {
+      parse_mode: 'HTML',
+      reply_parameters: { message_id: receipt.message_id, allow_sending_without_reply: true },
+    });
+    if (result.added) await handleList(ctx);
+  }).catch((err) => console.error('Failed to send Telegram add result:', err));
 }
 
 type ResolveResult =
@@ -278,12 +275,6 @@ async function handleAdd(ctx: Context, args: string) {
     return;
   }
 
-  const prefetchedTracking = await verifyUspsInternationalHandoff(trackingNumber, carrier);
-  if (prefetchedTracking === null) {
-    await replyNoUspsTrackingData(ctx, trackingNumber);
-    return;
-  }
-
   const existing = await prisma.trackingItem.findFirst({
     where: { trackingNumber, carrier },
   });
@@ -297,15 +288,7 @@ async function handleAdd(ctx: Context, args: string) {
   }
 
   if (maybeTitle) {
-    await prisma.trackingItem.create({
-      data: { trackingNumber, carrier, title: maybeTitle, note: null },
-    });
-    const summary = await fetchAndSaveTracking(trackingNumber, carrier, prefetchedTracking);
-    await ctx.reply(
-      `✅ Added: <b>${escapeHtml(maybeTitle)}</b>\n${carrierBadge(carrier)} ${trackingLink(trackingNumber, carrier)}${summary ? '\n\n' + summary : ''}`,
-      { parse_mode: 'HTML' }
-    );
-    await handleList(ctx);
+    await submitAdd(ctx, trackingNumber, carrier, maybeTitle);
     return;
   }
 
@@ -313,7 +296,6 @@ async function handleAdd(ctx: Context, args: string) {
     step: 'awaiting_title_yn',
     trackingNumber,
     carrier,
-    prefetchedTracking,
   });
   await ctx.reply(
     `${carrierBadge(carrier)} ${trackingLink(trackingNumber, carrier)} — Add a title? (Y/N)`,
@@ -341,18 +323,10 @@ async function handleAddState(ctx: Context, text: string): Promise<boolean> {
       return true;
     }
 
-    const prefetchedTracking = await verifyUspsInternationalHandoff(session.trackingNumber, carrier);
-    if (prefetchedTracking === null) {
-      addSessions.delete(cid);
-      await replyNoUspsTrackingData(ctx, session.trackingNumber);
-      return true;
-    }
-
     addSessions.set(cid, {
       step: 'awaiting_title_yn',
       trackingNumber: session.trackingNumber,
       carrier,
-      prefetchedTracking,
     });
     await ctx.reply(
       `${carrierBadge(carrier)} ${trackingLink(session.trackingNumber, carrier)} — Add a title? (Y/N)`,
@@ -368,26 +342,13 @@ async function handleAddState(ctx: Context, text: string): Promise<boolean> {
         step: 'awaiting_title',
         trackingNumber: session.trackingNumber,
         carrier: session.carrier,
-        prefetchedTracking: session.prefetchedTracking,
       });
       await ctx.reply('Enter title:');
       return true;
     }
     if (answer === 'n' || answer === 'no') {
       addSessions.delete(cid);
-      await prisma.trackingItem.create({
-        data: { trackingNumber: session.trackingNumber, carrier: session.carrier, title: null, note: null },
-      });
-      const summary = await fetchAndSaveTracking(
-        session.trackingNumber,
-        session.carrier,
-        session.prefetchedTracking
-      );
-      await ctx.reply(
-        `✅ Added: ${carrierBadge(session.carrier)} ${trackingLink(session.trackingNumber, session.carrier)}${summary ? '\n\n' + summary : ''}`,
-        { parse_mode: 'HTML' }
-      );
-      await handleList(ctx);
+      await submitAdd(ctx, session.trackingNumber, session.carrier);
       return true;
     }
     await ctx.reply('Please answer Y or N. Add a title?');
@@ -395,22 +356,8 @@ async function handleAddState(ctx: Context, text: string): Promise<boolean> {
   }
 
   if (session.step === 'awaiting_title') {
-    const title = text.trim() || null;
     addSessions.delete(cid);
-    await prisma.trackingItem.create({
-      data: { trackingNumber: session.trackingNumber, carrier: session.carrier, title, note: null },
-    });
-    const label = title || session.trackingNumber;
-    const summary = await fetchAndSaveTracking(
-      session.trackingNumber,
-      session.carrier,
-      session.prefetchedTracking
-    );
-    await ctx.reply(
-      `✅ Added: <b>${escapeHtml(label)}</b>\n${carrierBadge(session.carrier)} ${trackingLink(session.trackingNumber, session.carrier)}${summary ? '\n\n' + summary : ''}`,
-      { parse_mode: 'HTML' }
-    );
-    await handleList(ctx);
+    await submitAdd(ctx, session.trackingNumber, session.carrier, text.trim() || undefined);
     return true;
   }
 
@@ -636,7 +583,9 @@ async function handleCheckNow(ctx: Context, ref?: string) {
     await ctx.reply(`🔍 Checking <b>${escapeHtml(label)}</b>...`, { parse_mode: 'HTML' });
 
     try {
-      const summary = await fetchAndSaveTracking(item.trackingNumber, item.carrier as Carrier);
+      await checkAndSaveTrackingItem(item).catch((err) => {
+        console.error(`Tracking check failed for ${item.trackingNumber}:`, err);
+      });
       const refreshed = await prisma.trackingItem.findUnique({ where: { id: item.id } });
       if (!refreshed) {
         await ctx.reply('Package not found after check.');

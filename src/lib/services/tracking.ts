@@ -26,11 +26,11 @@ export function getTrackingScraper(carrier: Carrier) {
 
 export async function checkAndSaveTrackingItem(
   item: TrackingItemRef,
+  prefetched?: TrackingResult,
 ): Promise<TrackingResult | null> {
   const carrier = isCarrier(item.carrier) ? item.carrier : 'USPS';
   const scraper = getTrackingScraper(carrier);
-  const results = await scraper([item.trackingNumber]);
-  const result = results[0] ?? null;
+  const result = prefetched ?? (await scraper([item.trackingNumber]))[0] ?? null;
 
   if (!result || result.events.length === 0) return result;
 
