@@ -8,6 +8,7 @@ import { checkAndSaveTrackingItem } from '@/lib/services/tracking';
 import {
   CARRIER_CONFIG,
   isUspsInternationalTrackingNumber,
+  normalizeTrackingNumber,
   resolveCarrier,
 } from '@/lib/services/carriers';
 import type { Carrier } from '@/lib/services/carriers';
@@ -120,7 +121,7 @@ async function addAndCheckPackage(trackingNumber: string, carrier: Carrier, titl
   if (carrier === 'USPS' && isUspsInternationalTrackingNumber(trackingNumber)) {
     const result = await queueLookup(carrier, () => verifyUspsInternationalHandoff(trackingNumber));
     if (!result) {
-      return { added: false, message: `USPS did not return tracking data for ${link}. Check the number or try /add again later.` };
+      return { added: false, status: 'USPS has no tracking data', message: `USPS did not return tracking data for ${link}. Check the number or try /add again later.` };
     }
     verified = result;
   }
@@ -130,27 +131,30 @@ async function addAndCheckPackage(trackingNumber: string, carrier: Carrier, titl
     item = await prisma.trackingItem.create({ data: { trackingNumber, carrier, title: title ?? null } });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-      return { added: false, message: `${link} already exists.` };
+      return { added: false, status: 'Already tracked', message: `${link} already exists.` };
     }
     console.error(`Failed to add ${carrier} ${trackingNumber}:`, err);
-    return { added: false, message: `Could not add ${link}. Try /add again later.` };
+    return { added: false, status: 'Could not add package', message: `Could not add ${link}. Try /add again later.` };
   }
 
   let status;
+  let detail;
   try {
     const result = verified
       ? await checkAndSaveTrackingItem(item, verified)
       : await queueLookup(carrier, () => checkAndSaveTrackingItem(item));
     const latest = result?.events[0];
-    status = latest ? formatLatestEventSummary(latest) : 'No tracking events available yet.';
+    status = latest?.status || 'No tracking events available yet.';
+    detail = latest ? formatLatestEventSummary(latest) : status;
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
-      return { added: false, message: `${link} was removed during the lookup.` };
+      return { added: false, status: 'Removed during lookup', message: `${link} was removed during the lookup.` };
     }
     console.error(`Initial ${carrier} lookup failed for ${trackingNumber}:`, err);
     status = 'Tracking lookup failed. You can retry with /check.';
+    detail = status;
   }
-  return { added: true, message: `✅ Added ${carrierBadge(carrier)} ${label}\n\n${status}` };
+  return { added: true, status, message: `✅ Added ${carrierBadge(carrier)} ${label}\n\n${detail}` };
 }
 
 async function submitAdd(ctx: Context, trackingNumber: string, carrier: Carrier, title?: string) {
@@ -165,6 +169,60 @@ async function submitAdd(ctx: Context, trackingNumber: string, carrier: Carrier,
     });
     if (result.added) await handleList(ctx);
   }).catch((err) => console.error('Failed to send Telegram add result:', err));
+}
+
+async function handleAddBatch(ctx: Context, args: string) {
+  const lines = args.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (!lines.length) {
+    await ctx.reply('Send /addbatch followed by one package per line. Each line takes an optional carrier, a tracking number, and an optional title.');
+    return;
+  }
+
+  const receipt = await ctx.reply(`Checking ${lines.length} batch entries in the background. You can add more packages now.`);
+  void finishAddBatch(ctx, lines, receipt.message_id).catch(err =>
+    console.error('Failed to send Telegram batch add results:', err)
+  );
+}
+
+async function finishAddBatch(ctx: Context, lines: string[], receiptId: number) {
+  const seen = new Set<string>();
+  const rows: string[] = [];
+  let added = 0;
+  for (const [index, line] of lines.entries()) {
+    const row = index + 1;
+    const entry = parseAddCommand(line);
+    if (entry.kind !== 'ok') {
+      rows.push(`${row}. Missing tracking number.`);
+      continue;
+    }
+    const { carrier, trackingNumber, title } = entry;
+    const numberLabel = trackingNumber.slice(0, 80);
+    if (!carrier || !CARRIER_CONFIG[carrier].validate(trackingNumber)) {
+      rows.push(`${row}. ${numberLabel} — ${carrier ? 'Invalid number for ' + carrier : 'Specify a carrier'}.`);
+      continue;
+    }
+    const key = `${carrier}:${normalizeTrackingNumber(trackingNumber)}`;
+    if (seen.has(key)) {
+      rows.push(`${row}. ${numberLabel} — Repeated in this batch.`);
+      continue;
+    }
+    seen.add(key);
+    const result = await addAndCheckPackage(trackingNumber, carrier, title);
+    if (result.added) added++;
+    rows.push(`${row}. ${numberLabel} — ${result.status.slice(0, 250)}`);
+  }
+
+  let report = `Batch complete. Added ${added} of ${lines.length} packages.`;
+  const reply = { reply_parameters: { message_id: receiptId, allow_sending_without_reply: true } };
+  for (const row of rows) {
+    if (report.length + row.length + 1 > 4096) {
+      await ctx.reply(report, reply);
+      report = row;
+    } else {
+      report += `\n${row}`;
+    }
+  }
+  await ctx.reply(report, reply);
 }
 
 type ResolveResult =
@@ -643,6 +701,7 @@ export function startBot() {
         '/list — List all packages (numbered)\n' +
         '/add &lt;tracking&gt; [title] — Add a package (auto-detect carrier)\n' +
         '/add usps|fedex|ups|uniuni|yanwen|speedx &lt;tracking&gt; [title] — Add with explicit carrier\n' +
+        '/addbatch — Add one package per line, with optional carrier and title\n' +
         '/edit [number or tracking] — Change a package title\n' +
         '/status &lt;number or tracking&gt; — Get detailed status\n' +
         '/remove &lt;number or tracking&gt; — Remove a package (multi: /remove 1,3)\n' +
@@ -665,6 +724,8 @@ export function startBot() {
     }
     await handleAdd(ctx, args);
   });
+
+  bot.command('addbatch', (ctx) => handleAddBatch(ctx, ctx.payload));
 
   bot.command('remove', async (ctx) => {
     const args = getCommandArgs(ctx.message.text, 'remove');
@@ -718,6 +779,7 @@ export function startBot() {
         '/list — List all packages (numbered)\n' +
         '/add &lt;tracking&gt; [title] — Add a package (auto-detect)\n' +
         '/add usps|fedex|ups|uniuni|yanwen|speedx &lt;tracking&gt; [title] — Explicit carrier\n' +
+        '/addbatch — Add one package per line, with optional carrier and title\n' +
         '/edit [number or tracking] — Change a package title\n' +
         '/status &lt;number or tracking&gt; — Get detailed status\n' +
         '/remove &lt;number or tracking&gt; — Remove a package (multi: /remove 1,3)\n' +

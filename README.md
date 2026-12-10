@@ -58,6 +58,7 @@ Open http://localhost:3000 for the web UI, or message your bot on Telegram.
 | `/list` | List all packages with index, status, carrier, and clickable tracking numbers |
 | `/add <tracking> [title]` | Add a package (auto-detects carrier by format) |
 | `/add usps\|fedex\|ups\|uniuni\|yanwen\|speedx <tracking> [title]` | Add with explicit carrier |
+| `/addbatch` | Add one package per line using `[carrier] <tracking> [title]` |
 | `/edit [number or tracking]` | Change a package title (shows package list if no arg) |
 | `/status <number or tracking>` | Get detailed status + recent history |
 | `/remove <number or tracking>` | Remove a package |

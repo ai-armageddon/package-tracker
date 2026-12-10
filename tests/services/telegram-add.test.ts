@@ -93,3 +93,35 @@ it('releases the title session while international verification is pending', asy
   await vi.waitFor(() => expect(messages.some(m => m.text.includes('✅ Added'))).toBe(true));
   expect(create.mock.calls.map(([args]) => args.data.trackingNumber)).toEqual(['123456789012']);
 });
+
+it('accepts another add during a batch and reports valid, invalid and repeated rows', async () => {
+  let finish!: () => void;
+  check.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(null); }));
+  await send('/addbatch\nfedex 123456789012 Camera lens\nunknown\n123456789012\nSPX456');
+  const receipt = messages[0];
+  await send('/add SPX789 Shoes');
+  await vi.waitFor(() => expect(messages.some(m => m.text.includes('✅ Added') && m.text.includes('Shoes'))).toBe(true));
+  finish();
+  await vi.waitFor(() => expect(messages.find(m => m.replyTo === receipt.id)?.text).toContain('Added 2 of 4'));
+  const report = messages.find(m => m.replyTo === receipt.id)!.text;
+  expect(report).toContain('2. UNKNOWN — Specify a carrier');
+  expect(report).toContain('3. 123456789012 — Repeated in this batch');
+  expect(create.mock.calls.map(([args]) => args.data.title)).toEqual(['Camera lens', 'Shoes', null]);
+});
+
+it('continues queued checks for the same carrier after a lookup fails', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  let fail!: (err: Error) => void;
+  check.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+  try {
+    await send('/add SPX123 First');
+    await send('/add SPX456 Second');
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(check).toHaveBeenCalledTimes(1);
+    fail(new Error('Carrier offline'));
+    await vi.waitFor(() => expect(messages.some(m => m.text.includes('Second') && m.text.includes('✅ Added'))).toBe(true));
+    expect(messages.some(m => m.text.includes('First') && m.text.includes('lookup failed'))).toBe(true);
+  } finally {
+    log.mockRestore();
+  }
+});

@@ -15,6 +15,7 @@ import type { TrackingEvent, TrackingResult } from '@/lib/services/tracking-type
 export const KNOWN_COMMANDS = [
   'list',
   'add',
+  'addbatch',
   'edit',
   'status',
   'remove',
