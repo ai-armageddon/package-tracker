@@ -74,4 +74,24 @@ describe('parseFedExTrackingText', () => {
   it('returns nothing useful for an empty page', () => {
     expect(parseFedExTrackingText('')).toEqual({ description: '', events: [] });
   });
+
+  it('reads the dated delivery card when no travel history is visible', () => {
+    const card = readFixture('fedex/delivered-summary-only.txt');
+    const result = parseFedExTrackingText(card + '\n' + card);
+    expect(result.events).toEqual([{
+      status: 'Delivered', detail: 'Delivered Thursday', date: '12/10/2026',
+      time: '12:38 PM', location: '',
+    }]);
+  });
+
+  it('keeps the delivery card ahead of older scans and prefers a detailed delivery scan', () => {
+    const card = readFixture('fedex/delivered-summary-only.txt').replace('Signed for by: J.SMITH\n', '');
+    const history = '\nTravel history\n12/10/2026\n8:02 AM\nOut for delivery\nREDMOND, WA';
+    expect(parseFedExTrackingText(card + history).events.map(event => event.status))
+      .toEqual(['Delivered', 'Out for delivery']);
+    const expanded = card + history + '\n12:38 PM\nDelivered\nREDMOND, WA';
+    const events = parseFedExTrackingText(expanded).events;
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatchObject({ status: 'Delivered', location: 'REDMOND, WA', time: '12:38 PM' });
+  });
 });

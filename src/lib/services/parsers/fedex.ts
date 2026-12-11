@@ -11,6 +11,11 @@ function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
 
+// The delivery card puts the status before its timestamp, in the opposite
+// order to travel history. The scraper may capture the same card twice.
+const deliveryCardPattern =
+  /^[ \t]*(Delivered(?:\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday))?)\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+at\s+(\d{1,2}:\d{2}\s*[ap]m)[ \t]*\r?$/gim;
+
 /**
  * Parses the visible text of a FedEx tracking results page.
  *
@@ -134,7 +139,8 @@ export function parseFedExTrackingText(bodyText: string): FedExParsedPage {
   const noiseRe =
     /^(travel history|shipment facts|local scan time|help|need help\?|track|tracking number|date or time|status|details|view more details|more options|get updates)$/i;
 
-  const lines = bodyText
+  const deliveryCard = [...bodyText.matchAll(deliveryCardPattern)][0];
+  const lines = bodyText.replace(deliveryCardPattern, '')
     .split('\n')
     .map((l: string) => normalizeWhitespace(l))
     .filter(Boolean);
@@ -264,6 +270,17 @@ export function parseFedExTrackingText(bodyText: string): FedExParsedPage {
 
       i++;
     }
+  }
+
+  if (deliveryCard && !notFoundMatch && !events.some((event) => /^delivered$/i.test(event.status))) {
+    description = normalizeWhitespace(deliveryCard[1]);
+    events.push({
+      status: 'Delivered',
+      detail: description,
+      location: '',
+      date: deliveryCard[2],
+      time: normalizeWhitespace(deliveryCard[3]).toUpperCase(),
+    });
   }
 
   // Fallback: extract single event from description
